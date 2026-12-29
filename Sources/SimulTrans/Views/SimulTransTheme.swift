@@ -159,7 +159,7 @@ struct STBrandMark: View {
     var logoSize: CGFloat?
 
     @MainActor private static let logoImage: NSImage = {
-        if let url = Bundle.module.url(forResource: "AppLogo", withExtension: "png"),
+        if let url = Bundle.appResources.url(forResource: "AppLogo", withExtension: "png"),
            let image = NSImage(contentsOf: url) {
             return image
         }

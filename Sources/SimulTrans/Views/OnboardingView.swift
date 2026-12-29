@@ -29,12 +29,12 @@ struct OnboardingView: View {
             Spacer(minLength: 4)
 
             Button(action: onContinue) {
-                Text("Continue →", bundle: .module).frame(maxWidth: .infinity)
+                Text("Continue →", bundle: .appResources).frame(maxWidth: .infinity)
             }
             .buttonStyle(STButtonStyle(.primary))
 
             Button(action: onSkip) {
-                Text("Skip for now", bundle: .module)
+                Text("Skip for now", bundle: .appResources)
             }
             .buttonStyle(STButtonStyle(.quiet, compact: true))
         }
@@ -53,12 +53,12 @@ struct OnboardingView: View {
             STBrandMark(compact: true, logoSize: 28)
                 .padding(.bottom, 6)
 
-            Text("We need a little\naccess before we begin.", bundle: .module)
+            Text("We need a little\naccess before we begin.", bundle: .appResources)
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(STTheme.primaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Choose the permissions for your audio source. You can change access at any time in System Settings.", bundle: .module)
+            Text("Choose the permissions for your audio source. You can change access at any time in System Settings.", bundle: .appResources)
                 .font(.system(size: 12))
                 .foregroundStyle(STTheme.secondaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
@@ -77,10 +77,10 @@ struct OnboardingView: View {
             STTileIcon(systemName: icon, fill: status.isGranted ? STTheme.systemGreen : nil)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(titleKey, bundle: .module)
+                Text(titleKey, bundle: .appResources)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(STTheme.primaryLabel)
-                Text(subKey, bundle: .module)
+                Text(subKey, bundle: .appResources)
                     .font(.system(size: 11))
                     .foregroundStyle(STTheme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +100,7 @@ struct OnboardingView: View {
         switch status {
         case .granted:
             Label {
-                Text("Granted", bundle: .module)
+                Text("Granted", bundle: .appResources)
             } icon: {
                 Image(systemName: "checkmark.circle.fill")
             }
@@ -109,7 +109,7 @@ struct OnboardingView: View {
         case .denied:
             Button(action: openPrivacySettings) {
                 Label {
-                    Text("Open Settings", bundle: .module)
+                    Text("Open Settings", bundle: .appResources)
                 } icon: {
                     Image(systemName: "arrow.up.right")
                 }
@@ -117,7 +117,7 @@ struct OnboardingView: View {
             .buttonStyle(STButtonStyle(.secondary, compact: true))
         case .notDetermined:
             Button(action: onGrant) {
-                Text("Grant", bundle: .module)
+                Text("Grant", bundle: .appResources)
             }
             .buttonStyle(STButtonStyle(.primary, compact: true))
         }

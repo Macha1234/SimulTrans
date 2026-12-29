@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo/app-logo-preview.png" alt="SimulTrans app icon" width="132">
   <h1>SimulTrans</h1>
-  <p>Version 1.1.0</p>
+  <p>Version 1.1.1</p>
   <p><strong>Free, native real-time speech transcription and translation for macOS.</strong></p>
   <p>Listen to system audio or microphone input, transcribe speech, translate it, and keep a bilingual live transcript on screen.</p>
   <p>

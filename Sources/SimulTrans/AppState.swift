@@ -527,9 +527,9 @@ final class AppState {
         let normalizedIdentifier = interfaceLocalizationIdentifier(forPreferredIdentifier: localizationIdentifier)
             ?? localizationIdentifier
 
-        guard let path = Bundle.module.path(forResource: normalizedIdentifier, ofType: "lproj"),
+        guard let path = Bundle.appResources.path(forResource: normalizedIdentifier, ofType: "lproj"),
               let bundle = Bundle(path: path) else {
-            return NSLocalizedString(key, bundle: .module, comment: "")
+            return NSLocalizedString(key, bundle: .appResources, comment: "")
         }
 
         return NSLocalizedString(key, bundle: bundle, comment: "")

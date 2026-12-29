@@ -7,7 +7,7 @@ enum AppFontRegistry {
 
     static func registerBundledFonts() {
         guard !didRegister else { return }
-        guard let fontsDirectory = Bundle.module.resourceURL?.appendingPathComponent("Fonts", isDirectory: true) else {
+        guard let fontsDirectory = Bundle.appResources.resourceURL?.appendingPathComponent("Fonts", isDirectory: true) else {
             return
         }
 

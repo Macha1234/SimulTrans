@@ -28,6 +28,15 @@ jobs:
           chmod +x package.sh
           VERSION="$VERSION" ./package.sh
 
+      - name: Check that the app launches without the build folder
+        timeout-minutes: 2
+        run: |
+          mv .build "$RUNNER_TEMP/build-moved"
+          for view in control overlay settings popover onboarding; do
+            dist/SimulTrans.app/Contents/MacOS/SimulTrans --snapshot "$RUNNER_TEMP/$view.png" --view "$view"
+            test -s "$RUNNER_TEMP/$view.png"
+          done
+
       - name: Prepare release assets
         run: |
           cp "dist/SimulTrans-${VERSION}.dmg" "dist/SimulTrans.dmg"
