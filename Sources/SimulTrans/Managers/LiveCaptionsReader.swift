@@ -559,7 +559,9 @@ final class SystemAudioRecognizer: NSObject, @unchecked Sendable {
                 let sample = samples[i]
                 sumSquares += sample * sample
             }
-            return sqrt(sumSquares / Float(frameCount))
+            let level = sqrt(sumSquares / Float(frameCount))
+            AudioLevelMeter.feed(level)
+            return level
         }
 
         if let channelData = buffer.int16ChannelData {
@@ -569,7 +571,9 @@ final class SystemAudioRecognizer: NSObject, @unchecked Sendable {
                 let sample = Float(samples[i]) / Float(Int16.max)
                 sumSquares += sample * sample
             }
-            return sqrt(sumSquares / Float(frameCount))
+            let level = sqrt(sumSquares / Float(frameCount))
+            AudioLevelMeter.feed(level)
+            return level
         }
 
         return 0

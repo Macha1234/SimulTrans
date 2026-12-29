@@ -232,3 +232,4 @@
 /* Shared permissions page */
 "Permissions" = "アクセス権";
 "Choose the permissions for your audio source. You can change access at any time in System Settings." = "音声入力に合わせてアクセス権を設定します。システム設定でいつでも変更できます。";
+"Text size" = "文字サイズ";

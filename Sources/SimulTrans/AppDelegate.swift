@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var overlayPanel: OverlayPanel?
     private var controlWindow: NSWindow?
+    private var controlWindowTargetHeight: CGFloat = 0
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var statusItem: NSStatusItem?
@@ -34,6 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFontRegistry.registerBundledFonts()
         NSApp.appearance = appState.appearancePreference.nsAppearance
+        if let path = SnapshotMode.outputPath {
+            runSnapshot(to: path)
+            return
+        }
         installMainMenu()
         showControlWindow()
         permissions.refresh()
@@ -158,9 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = false
         window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.minSize = NSSize(width: 760, height: 580)
+        window.minSize = NSSize(width: 440, height: 360)
         window.contentView = hostingView
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -224,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = true
-        popover.contentSize = NSSize(width: 360, height: 410)
+        popover.contentSize = NSSize(width: 320, height: 330)
         let popoverView = MenubarPopoverView(
             onToggle: { [weak self] in
                 guard let self else { return }
@@ -292,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let hostingView = NSHostingView(rootView: view)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 660),
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 540),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -302,8 +305,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = true
-        window.isOpaque = false
-        window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
         window.contentView = hostingView
         window.center()
@@ -320,7 +321,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: - Control Window
 
-    private func showControlWindow() {
+    private func runSnapshot(to path: String) {
+        NSApp.appearance = SnapshotMode.dark ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)
+        if SnapshotMode.live { SnapshotMode.fillSampleSession(appState) }
+
+        let window: NSWindow
+        switch SnapshotMode.viewName {
+        case "settings":
+            let tab = SnapshotMode.value(after: "--tab").flatMap(SettingsView.Tab.init(rawValue:)) ?? .general
+            window = SnapshotMode.hostWindow(SettingsView(initialTab: tab).environment(appState),
+                                             size: STTheme.settingsWindowSize)
+        case "popover":
+            window = SnapshotMode.hostWindow(
+                MenubarPopoverView(onToggle: {}, onToggleOverlay: {}, onOpenWindow: {}).environment(appState),
+                size: CGSize(width: 320, height: 330))
+        case "onboarding":
+            window = SnapshotMode.hostWindow(
+                OnboardingView(permissions: permissions, onContinue: {}, onSkip: {}).environment(appState),
+                size: CGSize(width: 420, height: 540))
+        case "overlay":
+            window = SnapshotMode.hostWindow(OverlayContentView().environment(appState), size: STTheme.overlayWindowSize)
+        default:
+            showControlWindow(visible: false)
+            guard let controlWindow else { exit(1) }
+            window = controlWindow
+        }
+        if SnapshotMode.sequence {
+            SnapshotMode.captureSequence(window, to: path, appState: appState)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            SnapshotMode.capture(window, to: path)
+        }
+    }
+
+    private func showControlWindow(visible: Bool = true) {
         let controlView = ControlWindowView(
             appState: appState,
             onStart: { [weak self] in self?.startTranslation() },
@@ -328,13 +363,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onExport: { [weak self] in self?.exportTranscript() },
             onClear: { [weak self] in self?.clearTranscript() },
             onToggleOverlay: { [weak self] in self?.toggleOverlayVisibility() },
-            onOpenSettings: { [weak self] in self?.showSettingsWindow() }
+            onOpenSettings: { [weak self] in self?.showSettingsWindow() },
+            onHeightChange: { [weak self] in self?.fitControlWindow(toContentHeight: $0, animated: true) }
         )
-        let hostingView = NSHostingView(rootView: controlView)
+        // The window is not resizable: its height follows the tiles the view shows. The delegate
+        // sizes it, because automatic sizing would jump instead of moving with the tiles.
+        let hostingController = NSHostingController(rootView: controlView)
+        hostingController.sizingOptions = []
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: STTheme.controlWindowSize.width, height: STTheme.controlWindowSize.height),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -342,15 +381,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
-        window.isMovableByWindowBackground = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.minSize = STTheme.controlWindowMinSize
-        window.contentView = hostingView
+        window.isMovableByWindowBackground = true
+        // An empty unified toolbar gives a 52-point title bar with vertically centred window
+        // buttons; ControlWindowView draws its header inside that row.
+        window.toolbar = NSToolbar(identifier: "simultrans.control")
+        window.toolbarStyle = .unified
+        window.contentViewController = hostingController
         window.delegate = self
-        window.center()
-        window.makeKeyAndOrderFront(nil)
         controlWindow = window
+        // Proposing no height yields the height of the tiles themselves.
+        var measured = controlView
+        measured.fillsWindow = false
+        measured.onHeightChange = { _ in }
+        let fitting = NSHostingController(rootView: measured).sizeThatFits(in: CGSize(width: STTheme.controlWindowSize.width, height: 0))
+        fitControlWindow(toContentHeight: fitting.height, animated: false)
+        window.center()
+        guard visible else { return }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Resizes the control window around its tiles, keeping the title bar where it is.
+    private func fitControlWindow(toContentHeight height: CGFloat, animated: Bool) {
+        guard let window = controlWindow, height > 0 else { return }
+        let target = (height + ControlWindowView.headerHeight).rounded()
+        guard abs(target - controlWindowTargetHeight) > 0.5 else { return }
+        controlWindowTargetHeight = target
+
+        var frame = window.frame
+        frame.origin.y = frame.maxY - target
+        frame.size = CGSize(width: STTheme.controlWindowSize.width, height: target)
+        guard animated, window.isVisible, !STMotion.reduced else {
+            window.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = STMotion.layoutDuration
+            context.timingFunction = STMotion.layoutTimingFunction
+            window.animator().setFrame(frame, display: true)
+        }
     }
 
     // MARK: - Translation Pipeline
@@ -459,6 +527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let shouldStopRemoteQwen = appState.recognitionEngine == .qwen3ASR1_7B || qwenStartupToken != nil
         qwenStartupToken = nil
         audioRecognizer.stop()
+        AudioLevelState.shared.reset()
         appState.isRunning = false
         appState.sessionStartedAt = nil
         appState.recognitionPhase = "stopped"
@@ -825,17 +894,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             overlayPanel?.contentView = hostingView
             overlayPanel?.delegate = self
         }
-        overlayPanel?.orderFrontRegardless()
         appState.overlayVisible = true
+        guard let overlayPanel else { return }
+        if !overlayPanel.isVisible { overlayPanel.alphaValue = 0 }
+        overlayPanel.orderFrontRegardless()
+        fadeOverlay(to: 1)
     }
 
     private func hideOverlay() {
-        overlayPanel?.orderOut(nil)
         appState.overlayVisible = false
+        fadeOverlay(to: 0)
+    }
+
+    private func fadeOverlay(to alpha: CGFloat) {
+        guard let overlayPanel else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = STMotion.reduced ? 0 : 0.22
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            overlayPanel.animator().alphaValue = alpha
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                // Shown again while fading out: leave it on screen.
+                guard let self, !self.appState.overlayVisible else { return }
+                self.overlayPanel?.orderOut(nil)
+            }
+        }
     }
 
     private func toggleOverlayVisibility() {
-        if overlayPanel?.isVisible == true {
+        if overlayPanel?.isVisible == true, appState.overlayVisible {
             hideOverlay()
         } else {
             showOverlay()

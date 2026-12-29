@@ -8,107 +8,86 @@ struct MenubarPopoverView: View {
     var onOpenWindow: () -> Void
 
     var body: some View {
-        ZStack {
-            STWindowBackdrop()
-
-            VStack(spacing: 0) {
-                header
-
-                VStack(spacing: 12) {
-                    routeCard
-                    latestCaption
-                }
-                .padding(14)
-
-                Spacer(minLength: 0)
-                actionArea
-            }
+        VStack(spacing: 10) {
+            header
+            routeTile
+            latestCaption
+            Spacer(minLength: 0)
+            actionArea
         }
-        .frame(width: 360, height: 410)
+        .animation(STMotion.fade, value: appState.sessionPhase)
+        .animation(STMotion.fade, value: appState.overlayVisible)
+        .padding(12)
+        .frame(width: 320, height: 330)
+        .background(STWindowBackdrop())
         .preferredColorScheme(appState.appearancePreference.colorScheme)
         .environment(\.locale, appState.appInterfaceLocale)
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            STBrandMark(compact: true)
-
+        HStack(spacing: 8) {
+            STBrandMark(compact: true, logoSize: 24)
             Spacer()
-
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Circle()
-                    .fill(appState.isRunning ? STTheme.liveStatus : STTheme.tertiaryLabel)
+                    .fill(appState.isRunning ? STTheme.systemGreen : STTheme.tertiaryLabel)
                     .frame(width: 6, height: 6)
-                Text(statusText)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(STTheme.secondaryLabel)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(appState.isRunning ? STTheme.liveStatus.opacity(0.10) : STTheme.controlBackground))
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 17)
-        .padding(.bottom, 3)
-    }
-
-    private var routeCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(appState.localizedAppString("Current route"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(STTheme.secondaryLabel)
-                    Text("\(languageName(for: appState.sourceLanguage))  →  \(languageName(for: appState.targetLanguage))")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(STTheme.primaryLabel)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
                 if appState.isRunning, appState.sessionStartedAt != nil {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(AppState.formatElapsed(from: appState.sessionStartedAt, now: context.date))
-                            .font(STTheme.monoFont(size: 12))
-                            .foregroundStyle(STTheme.liveStatus)
+                        Text("\(statusText) · \(AppState.formatElapsed(from: appState.sessionStartedAt, now: context.date))")
+                            .monospacedDigit()
                     }
+                } else {
+                    Text(statusText)
                 }
             }
-
-            Rectangle().fill(STTheme.separator).frame(height: 1)
-
-            HStack(spacing: 8) {
-                detailChip(icon: appState.audioSource == .system ? "speaker.wave.2" : "mic",
-                           text: appState.audioSource.localizedName(in: appState.appInterfaceLocale))
-                detailChip(icon: appState.recognitionEngine == .qwen3ASR1_7B ? "desktopcomputer" : "laptopcomputer",
-                           text: appState.recognitionEngine.shortLabel)
-                detailChip(icon: appState.overlayVisible ? "eye" : "eye.slash",
-                           text: appState.overlayVisible
-                           ? appState.localizedAppString("Visible")
-                           : appState.localizedAppString("Hidden"))
-            }
+            .font(.system(size: 11))
+            .foregroundStyle(STTheme.secondaryLabel)
         }
-        .padding(14)
-        .background(STGlassSurface(accented: true))
+        .padding(.horizontal, 4)
+        .frame(height: 28)
     }
 
-    @ViewBuilder
+    private var routeTile: some View {
+        HStack(spacing: 8) {
+            languageColumn(caption: appState.localizedAppString("Source language"),
+                           language: appState.sourceLanguage,
+                           alignment: .leading)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(STTheme.tertiaryLabel)
+            languageColumn(caption: appState.localizedAppString("Translate to"),
+                           language: appState.targetLanguage,
+                           alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(STTile())
+    }
+
+    private func languageColumn(caption: String, language: Locale.Language, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text(caption)
+                .font(.system(size: 11))
+                .foregroundStyle(STTheme.secondaryLabel)
+            Text(languageName(for: language))
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(STTheme.primaryLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+    }
+
     private var latestCaption: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(appState.localizedAppString("Latest caption"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(STTheme.tertiaryLabel)
-                Spacer()
-                if appState.isRunning {
-                    MiniWaveform(active: true)
-                }
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(appState.localizedAppString("Latest caption"))
+                .font(.system(size: 11))
+                .foregroundStyle(STTheme.secondaryLabel)
 
             if let caption = latestTranslation, !caption.isEmpty {
-                Text(caption)
-                    .font(.system(size: 16, weight: .semibold))
+                STStreamingText(text: caption)
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(STTheme.primaryLabel)
                     .lineLimit(3)
             } else {
@@ -117,12 +96,11 @@ struct MenubarPopoverView: View {
                      : appState.localizedAppString("Start a session to see live captions here."))
                     .font(.system(size: 13))
                     .foregroundStyle(STTheme.tertiaryLabel)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
             }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-        .background(STGlassSurface())
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(STTile())
     }
 
     private var actionArea: some View {
@@ -130,42 +108,29 @@ struct MenubarPopoverView: View {
             Button(action: onToggle) {
                 Label(primaryActionLabel,
                       systemImage: appState.isRunning ? "stop.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(STButtonStyle(appState.isRunning ? .destructive : .primary))
 
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Button(action: onToggleOverlay) {
                     Label(appState.overlayVisible
                           ? appState.localizedAppString("Hide captions")
                           : appState.localizedAppString("Show captions"),
                           systemImage: appState.overlayVisible ? "eye.slash" : "eye")
+                        .lineLimit(1)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(STButtonStyle(.quiet, compact: true))
+                .buttonStyle(STButtonStyle(.secondary, compact: true))
 
                 Button(action: onOpenWindow) {
                     Label(appState.localizedAppString("Open Control Center"), systemImage: "arrow.up.right.square")
+                        .lineLimit(1)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(STButtonStyle(.quiet, compact: true))
+                .buttonStyle(STButtonStyle(.secondary, compact: true))
             }
-            .font(.system(size: 10, weight: .medium))
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 12)
-    }
-
-    private func detailChip(icon: String, text: String) -> some View {
-        Label(text, systemImage: icon)
-            .font(.system(size: 9, weight: .medium))
-            .foregroundStyle(STTheme.secondaryLabel)
-            .lineLimit(1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(STTheme.controlBackground))
     }
 
     private var latestTranslation: String? {
@@ -193,21 +158,4 @@ struct MenubarPopoverView: View {
     private func languageName(for selection: Locale.Language) -> String {
         AppState.localizedDisplayName(for: selection, in: appState.appInterfaceLocale)
     }
-}
-
-private struct MiniWaveform: View {
-    let active: Bool
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 2) {
-            ForEach(0..<10, id: \.self) { index in
-                Capsule()
-                    .fill(active ? STTheme.liveStatus : STTheme.tertiaryLabel)
-                    .frame(width: 2, height: pattern[index])
-            }
-        }
-        .frame(height: 20)
-    }
-
-    private let pattern: [CGFloat] = [5, 12, 8, 17, 10, 20, 9, 15, 7, 11]
 }

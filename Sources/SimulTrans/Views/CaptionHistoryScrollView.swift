@@ -26,6 +26,8 @@ final class CaptionNativeScrollView: NSScrollView {
     private var content = AnyView(EmptyView())
     private var updatingLayout = false
     private var lastWidth: CGFloat = 0
+    /// Where the running scroll animation ends.
+    private var glideTarget: CGFloat?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -46,12 +48,12 @@ final class CaptionNativeScrollView: NSScrollView {
 
     func setContent(_ content: AnyView) {
         self.content = content
-        updateDocument()
+        updateDocument(animated: lastWidth > 0)
     }
 
     override func layout() {
         super.layout()
-        if abs(contentSize.width - lastWidth) > 0.5 { updateDocument() }
+        if abs(contentSize.width - lastWidth) > 0.5 { updateDocument(animated: false) }
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -66,10 +68,11 @@ final class CaptionNativeScrollView: NSScrollView {
 
     private func pauseFollowing() {
         followsLatest = false
+        if glideTarget != nil { jump(to: contentView.bounds.origin.y) }
         onUserScroll?()
     }
 
-    private func updateDocument() {
+    private func updateDocument(animated: Bool) {
         guard !updatingLayout else { return }
         updatingLayout = true
         defer { updatingLayout = false }
@@ -82,7 +85,41 @@ final class CaptionNativeScrollView: NSScrollView {
         let height = max(contentSize.height, host.fittingSize.height)
         host.setFrameSize(NSSize(width: width, height: height))
         let bottom = max(0, height - contentSize.height)
-        contentView.scroll(to: NSPoint(x: 0, y: followsLatest ? bottom : min(previousY, bottom)))
+        if followsLatest, animated, !STMotion.reduced, window?.isVisible == true {
+            glide(to: bottom)
+        } else {
+            jump(to: followsLatest ? bottom : min(previousY, bottom))
+        }
+    }
+
+    /// New captions push the older ones up smoothly instead of jumping.
+    private func glide(to y: CGFloat) {
+        guard glideTarget != y else { return }
+        guard abs(contentView.bounds.origin.y - y) > 0.5 else { return jump(to: y) }
+        glideTarget = y
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = STMotion.layoutDuration
+            context.timingFunction = STMotion.layoutTimingFunction
+            contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.glideTarget == y else { return }
+                self.glideTarget = nil
+                self.reflectScrolledClipView(self.contentView)
+            }
+        }
+    }
+
+    private func jump(to y: CGFloat) {
+        if glideTarget != nil {
+            glideTarget = nil
+            // A zero-length animation replaces the running one.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
+            }
+        }
+        contentView.scroll(to: NSPoint(x: 0, y: y))
         reflectScrolledClipView(contentView)
     }
 }

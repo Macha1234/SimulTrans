@@ -195,7 +195,7 @@
 "Attention" = "Attention";
 "Ready" = "Ready";
 "Ready when you are" = "Ready when you are";
-"Audio & Recognition" = "Audio & Recognition";
+"Audio & Recognition" = "Recognition";
 "App behavior and appearance" = "App behavior and appearance";
 "Choose where speech recognition runs" = "Choose where speech recognition runs";
 "Source and target languages" = "Source and target languages";
@@ -232,3 +232,4 @@
 /* Shared permissions page */
 "Permissions" = "Permissions";
 "Choose the permissions for your audio source. You can change access at any time in System Settings." = "Choose the permissions for your audio source. You can change access at any time in System Settings.";
+"Text size" = "Text size";

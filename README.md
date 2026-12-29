@@ -26,7 +26,8 @@ The goal is not to replace professional interpretation. The goal is to make live
 - Translates recognized text with Apple's `Translation` framework, with optional Context AI refinement through your own Ollama service and Apple translation as the fallback.
 - Shows source text and translated text in a floating live overlay.
 - Preserves scrollable caption history in every layout, with an always-visible toolbar for layout, export, and visibility controls.
-- Uses blue native macOS glass surfaces and SF system typography.
+- Shows the level of the captured audio, so you can see whether sound is reaching the app.
+- Uses native macOS glass tiles, SF system typography, and motion that respects Reduce Motion.
 - Supports app display language settings and target-language-specific overlay text.
 - Includes onboarding for macOS permissions.
 - Provides an optional recognition debug view for comparing raw, processed, and displayed text.
@@ -34,7 +35,7 @@ The goal is not to replace professional interpretation. The goal is to make live
 
 ## Screenshot Tour
 
-These previews use the current native UI in English, with example text in the live captions.
+These previews show the current UI in English, with example Japanese-to-Chinese captions. They are rendered without the system Liquid Glass effect.
 
 ### First-Run Permission Onboarding
 

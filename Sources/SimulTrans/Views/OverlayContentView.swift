@@ -9,7 +9,7 @@ struct OverlayContentView: View {
     var onExport: (() -> Void)?
     var onHide: (() -> Void)?
     var onTranslationReady: (() -> Void)?
-
+    @Namespace private var layoutThumb
 
     private let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -78,6 +78,13 @@ struct OverlayContentView: View {
             followsLatest: appState.captionScroll.followsLatest,
             onUserScroll: { appState.captionScroll.userDidScroll() }
         )
+        // Switching layout reflows every row, so the list dips out and back rather than sliding.
+        .keyframeAnimator(initialValue: 1.0, trigger: appState.overlayLayoutMode) { [reduced = STMotion.reduced] content, opacity in
+            content.opacity(reduced ? 1 : opacity)
+        } keyframes: { _ in
+            MoveKeyframe(0.0)
+            CubicKeyframe(1.0, duration: 0.28)
+        }
         .overlay(alignment: .bottomTrailing) {
             if !appState.captionScroll.followsLatest {
                 Button {
@@ -91,8 +98,10 @@ struct OverlayContentView: View {
                 .buttonStyle(.plain)
                 .padding(12)
                 .accessibilityIdentifier("caption-back-to-latest")
+                .transition(.opacity.combined(with: .offset(y: 8)))
             }
         }
+        .animation(STMotion.control, value: appState.captionScroll.followsLatest)
     }
 
     private var historyRows: some View {
@@ -101,51 +110,31 @@ struct OverlayContentView: View {
                 listeningPlaceholder.padding(22)
             }
             ForEach(appState.transcriptEntries) { entry in
-                captionRow(source: entry.originalText, translation: entry.translatedText,
-                           timestamp: entry.timestamp, live: false)
+                row(source: entry.originalText, translation: entry.translatedText,
+                    timestamp: entry.timestamp, live: false)
             }
             if !appState.currentOriginalText.isEmpty {
-                captionRow(source: appState.currentOriginalText,
-                           translation: appState.currentTranslatedText.isEmpty ? nil : appState.currentTranslatedText,
-                           timestamp: nil, live: true)
+                row(source: appState.currentOriginalText,
+                    translation: appState.currentTranslatedText.isEmpty ? nil : appState.currentTranslatedText,
+                    timestamp: nil, live: true)
             }
         }
-        .textSelection(.enabled)
     }
 
-    private func captionRow(source: String, translation: String?, timestamp: Date?, live: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            if appState.overlayLayoutMode == .transcript {
-                Text(timestamp.map(timeFormatter.string(from:)) ?? "•••")
-                    .font(STTheme.monoFont(size: 10))
-                    .foregroundStyle(STTheme.overlayTertiary)
-                    .frame(width: 52, alignment: .leading)
-                    .padding(.top, 4)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                if appState.overlayLayoutMode != .subtitles {
-                    Text(source)
-                        .font(.system(size: max(14, appState.fontSize * 0.65)))
-                        .foregroundStyle(STTheme.overlaySecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(translation ?? appState.localizedOverlayString("Translating…"))
-                    .font(.system(size: appState.fontSize, weight: .semibold))
-                    .foregroundStyle(translation == nil ? STTheme.overlayTertiary : STTheme.overlayPrimary)
-                    .lineSpacing(3)
-                    .shadow(color: .black.opacity(0.30), radius: 2, y: 1)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 24).padding(.vertical, 18)
-        .background(live ? STTheme.liveStatus.opacity(0.06) : .clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(STTheme.overlayRule).frame(height: 1) }
+    private func row(source: String, translation: String?, timestamp: Date?, live: Bool) -> some View {
+        CaptionRow(source: source,
+                   translation: translation,
+                   time: timestamp.map(timeFormatter.string(from:)),
+                   live: live,
+                   layout: appState.overlayLayoutMode,
+                   fontSize: appState.fontSize,
+                   placeholder: appState.localizedOverlayString("Translating…"))
     }
 
     private var listeningPlaceholder: some View {
         HStack(spacing: 12) {
-            CompactWaveform(active: appState.isRunning)
+            STLevelBars(active: appState.isRunning, height: 30, barWidth: 3.5,
+                        idleColor: STTheme.overlayTertiary)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(appState.isRunning
@@ -167,9 +156,8 @@ struct OverlayContentView: View {
     private var overlayChrome: some View {
         VStack {
             HStack(spacing: 9) {
-                Circle()
-                    .fill(appState.isRunning ? STTheme.liveStatus : STTheme.overlayTertiary)
-                    .frame(width: 6, height: 6)
+                STLevelBars(active: appState.isRunning, height: 12, barWidth: 2,
+                            idleColor: STTheme.overlayTertiary)
 
                 Text(appState.isRunning
                      ? appState.localizedOverlayString("Live")
@@ -194,9 +182,8 @@ struct OverlayContentView: View {
                                                  ? STTheme.overlayPrimary
                                                  : STTheme.overlayTertiary)
                                 .frame(width: 30, height: 30)
-                                .background(RoundedRectangle(cornerRadius: 9).fill(mode == appState.overlayLayoutMode
-                                                          ? Color.white.opacity(0.14)
-                                                          : Color.clear))
+                                .matchedGeometryEffect(id: mode, in: layoutThumb)
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .help(appState.localizedOverlayString(mode.localizationKey))
@@ -227,6 +214,12 @@ struct OverlayContentView: View {
                     .accessibilityLabel(appState.localizedOverlayString("Hide captions"))
                 }
             }
+            .background {
+                Circle().fill(Color.white.opacity(0.16))
+                    .matchedGeometryEffect(id: appState.overlayLayoutMode, in: layoutThumb, isSource: false)
+            }
+            .animation(STMotion.control, value: appState.overlayLayoutMode)
+            .animation(STMotion.fade, value: appState.isRunning)
             .padding(.horizontal, 18)
             .frame(height: 44)
             .background(Color.white.opacity(0.035))
@@ -265,19 +258,63 @@ struct OverlayContentView: View {
     }
 }
 
-private struct CompactWaveform: View {
-    let active: Bool
+/// One caption. The live row and the history row share this layout, so a finished sentence
+/// settles in place: only its tint fades.
+private struct CaptionRow: View {
+    let source: String
+    let translation: String?
+    let time: String?
+    let live: Bool
+    let layout: AppState.OverlayLayoutMode
+    let fontSize: CGFloat
+    let placeholder: String
+
+    @State private var arrived = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 3) {
-            ForEach(0..<10, id: \.self) { index in
-                Capsule()
-                    .fill(active ? STTheme.liveStatus : STTheme.overlayTertiary)
-                    .frame(width: 3, height: pattern[index])
+        HStack(alignment: .top, spacing: 12) {
+            if layout == .transcript {
+                Text(time ?? "•••")
+                    .font(STTheme.monoFont(size: 10))
+                    .foregroundStyle(STTheme.overlayTertiary)
+                    .frame(width: 52, alignment: .leading)
+                    .padding(.top, 4)
             }
+            VStack(alignment: .leading, spacing: 6) {
+                if layout != .subtitles {
+                    caption(source)
+                        .font(.system(size: max(14, fontSize * 0.65)))
+                        .foregroundStyle(STTheme.overlaySecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                caption(translation ?? placeholder)
+                    .font(.system(size: fontSize, weight: .semibold))
+                    .foregroundStyle(translation == nil ? STTheme.overlayTertiary : STTheme.overlayPrimary)
+                    .lineSpacing(3)
+                    .shadow(color: .black.opacity(0.30), radius: 2, y: 1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .animation(STMotion.fade, value: translation == nil)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(height: 30)
+        .padding(.horizontal, 24).padding(.vertical, 18)
+        // A new sentence rises in; a finished one starts from the live look and lets the tint go.
+        .opacity(live && !arrived ? 0 : 1)
+        .offset(y: live && !arrived ? 10 : 0)
+        .background(STTheme.liveStatus.opacity(live == arrived ? 0.06 : 0))
+        .overlay(alignment: .bottom) { Rectangle().fill(STTheme.overlayRule).frame(height: 1) }
+        .onAppear {
+            withAnimation(live ? STMotion.layout : STMotion.reduced ? nil : .easeOut(duration: 0.6)) { arrived = true }
+        }
     }
 
-    private let pattern: [CGFloat] = [7, 15, 10, 24, 17, 28, 13, 21, 9, 16]
+    /// Finished text stays selectable; live text changes too often to select and streams in instead.
+    @ViewBuilder
+    private func caption(_ text: String) -> some View {
+        if live {
+            STStreamingText(text: text)
+        } else {
+            Text(text).textSelection(.enabled)
+        }
+    }
 }

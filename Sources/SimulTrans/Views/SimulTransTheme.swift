@@ -37,10 +37,6 @@ enum STTheme {
                                        dark:  Dark.ink.withAlphaComponent(0.58))
     static let rule         = adaptive(light: Light.ink.withAlphaComponent(0.10),
                                        dark:  Dark.ink.withAlphaComponent(0.10))
-    static let ruleHard     = adaptive(light: Light.ink.withAlphaComponent(0.18),
-                                       dark:  Dark.ink.withAlphaComponent(0.18))
-    static let accentSoft   = adaptive(light: Light.accent.withAlphaComponent(0.12),
-                                       dark:  Dark.accent.withAlphaComponent(0.18))
 
     static let shadow = Color.black.opacity(0.08)
 
@@ -50,13 +46,10 @@ enum STTheme {
     // MARK: - Semantic product tokens
 
     static let windowBackground = bg
-    static let cardBackground = panel
-    static let controlBackground = panelAlt
     static let primaryLabel = ink
     static let secondaryLabel = inkSecondary
     static let tertiaryLabel = inkTertiary
     static let separator = rule
-    static let strongSeparator = ruleHard
     static let liveStatus = green
     static let danger = adaptive(
         light: NSColor(srgbRed: 202 / 255, green: 73 / 255, blue: 73 / 255, alpha: 1),
@@ -68,33 +61,37 @@ enum STTheme {
     static let overlayTertiary = Color.white.opacity(0.60)
     static let overlayRule = Color.white.opacity(0.10)
 
-    static let controlWindowSize = CGSize(width: 480, height: 760)
-    static let controlWindowMinSize = CGSize(width: 440, height: 640)
+    /// Gap between the window edge and the tiles, and between the title bar controls and the edge.
+    static let windowInset: CGFloat = 12
+    static let controlWindowSize = CGSize(width: 336, height: 400)
     static let overlayWindowSize = CGSize(width: 760, height: 300)
     static let overlayMinSize = CGSize(width: 480, height: 200)
-    static let settingsWindowSize = CGSize(width: 900, height: 700)
+    static let settingsWindowSize = CGSize(width: 480, height: 440)
 
     // MARK: - Shared glass and typography tokens
 
     static let glassBorder = adaptive(light: NSColor.white.withAlphaComponent(0.80),
                                       dark: NSColor.white.withAlphaComponent(0.16))
-    static let surfaceHighlight = adaptive(light: NSColor.white.withAlphaComponent(0.56),
-                                           dark: NSColor.white.withAlphaComponent(0.065))
+    /// System Liquid Glass on macOS 26 and later; off only while rendering a snapshot.
+    @MainActor static let usesLiquidGlass = SnapshotMode.outputPath == nil
+
+    // Control window tiles
+    static let tileFill = adaptive(light: NSColor.white.withAlphaComponent(0.62),
+                                   dark: NSColor.white.withAlphaComponent(0.09))
+    static let barTrack = adaptive(light: NSColor(srgbRed: 60 / 255, green: 70 / 255, blue: 100 / 255, alpha: 0.12),
+                                   dark: NSColor.white.withAlphaComponent(0.12))
+    static let barFill = adaptive(light: NSColor.white, dark: NSColor.white.withAlphaComponent(0.30))
+    static let systemBlue = Color(nsColor: .systemBlue)
+    static let systemGreen = Color(nsColor: .systemGreen)
+    static let systemRed = Color(nsColor: .systemRed)
+
     static let glassTint = adaptive(light: Light.panel.withAlphaComponent(0.56),
                                     dark: Dark.bg.withAlphaComponent(0.30))
-    static let accentGradient = LinearGradient(
-        colors: [Color(.sRGB, red: 0.27, green: 0.49, blue: 0.98, opacity: 1),
-                 Color(.sRGB, red: 0.20, green: 0.35, blue: 0.86, opacity: 1)],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
 
     static func displayFont(size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .rounded)
     }
 
-    static func displayItalicFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
-    }
 
     static func bodyFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight)
@@ -156,50 +153,10 @@ struct STVisualEffectMaterial: NSViewRepresentable {
     }
 }
 
-struct STGlassSurface: View {
-    var radius: CGFloat = 20
-    var accented = false
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        ZStack {
-            if reduceTransparency {
-                shape.fill(STTheme.cardBackground)
-            } else {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(STTheme.cardBackground.opacity(0.28))
-                shape.fill(LinearGradient(colors: [STTheme.surfaceHighlight, .clear],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            if accented { shape.fill(STTheme.accent.opacity(0.055)) }
-            shape.strokeBorder(STTheme.glassBorder, lineWidth: 0.75)
-            if accented { shape.strokeBorder(STTheme.accent.opacity(0.18), lineWidth: 0.75) }
-        }
-        .shadow(color: STTheme.shadow, radius: 16, x: 0, y: 6)
-        .allowsHitTesting(false)
-    }
-}
-
-struct STIconBadge: View {
-    let systemName: String
-    var color: Color = STTheme.accent
-    var size: CGFloat = 34
-
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: size * 0.43, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .strokeBorder(color.opacity(0.12), lineWidth: 0.75))
-            .accessibilityHidden(true)
-    }
-}
-
 struct STBrandMark: View {
     var compact = false
+    /// Overrides the logo size; the wordmark scales with it.
+    var logoSize: CGFloat?
 
     @MainActor private static let logoImage: NSImage = {
         if let url = Bundle.module.url(forResource: "AppLogo", withExtension: "png"),
@@ -210,17 +167,18 @@ struct STBrandMark: View {
     }()
 
     var body: some View {
-        HStack(spacing: compact ? 8 : 10) {
+        let logo = logoSize ?? (compact ? 36 : 44)
+        HStack(spacing: logo * 0.24) {
             Image(nsImage: Self.logoImage)
                 .renderingMode(.original)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .frame(width: compact ? 36 : 44, height: compact ? 36 : 44)
+                .frame(width: logo, height: logo)
                 .accessibilityHidden(true)
             Text("SimulTrans")
-                .font(STTheme.displayFont(size: compact ? 17 : 22, weight: .semibold))
-                .tracking(-0.7)
+                .font(STTheme.displayFont(size: (logo * 0.48).rounded(), weight: .semibold))
+                .tracking(-0.5)
                 .foregroundStyle(STTheme.primaryLabel)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -228,23 +186,6 @@ struct STBrandMark: View {
 }
 
 enum STButtonVariant { case primary, secondary, quiet, destructive }
-
-/// Keep the native slider's keyboard and accessibility behavior without dense tick marks.
-struct STSmoothSlider: View {
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    let step: Double
-
-    var body: some View {
-        Slider(value: $value, in: range) { editing in
-            if !editing {
-                let steps = ((value - range.lowerBound) / step).rounded()
-                value = min(range.upperBound, max(range.lowerBound, range.lowerBound + steps * step))
-            }
-        }
-        .tint(STTheme.accent)
-    }
-}
 
 struct STButtonStyle: ButtonStyle {
     let variant: STButtonVariant
@@ -272,34 +213,246 @@ private struct STButtonBody: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: compact ? 12 : 13, weight: .semibold))
+            .font(.system(size: compact ? 12 : 15, weight: compact ? .medium : .semibold))
             .foregroundStyle(filled ? STTheme.onAccent : STTheme.primaryLabel)
-            .padding(.horizontal, compact ? 10 : 14)
-            .padding(.vertical, compact ? 7 : 11)
-            .frame(minHeight: compact ? 32 : 44)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: compact ? 10 : 13, style: .continuous)
-                ZStack {
-                    switch variant {
-                    case .primary: shape.fill(STTheme.accentGradient)
-                    case .destructive: shape.fill(STTheme.danger)
-                    case .secondary: shape.fill(STTheme.controlBackground.opacity(0.62))
-                    case .quiet: shape.fill(Color.clear)
-                    }
-                    shape.fill(Color.white.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.08 : 0)))
-                    if variant != .quiet {
-                        shape.strokeBorder(filled ? Color.white.opacity(0.20) : STTheme.glassBorder, lineWidth: 0.75)
-                    }
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: compact ? 10 : 13, style: .continuous))
-            .shadow(color: filled ? STTheme.accent.opacity(hovering ? 0.21 : 0.12) : .clear,
-                    radius: 9, y: 3)
-            .opacity(isEnabled ? 1 : 0.42)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .padding(.horizontal, compact ? 12 : 18)
+            .frame(minHeight: compact ? 28 : 46)
+            .background { STButtonBackground(variant: variant, hovering: hovering, raised: !compact) }
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.42)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .onHover { hovering = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(STMotion.control, value: configuration.isPressed)
+            .animation(STMotion.fade, value: hovering)
+            .animation(STMotion.layout, value: variant)
+    }
+}
+
+/// Capsule button surfaces: tinted Liquid Glass for the prominent actions, clear glass for the rest.
+private struct STButtonBackground: View {
+    let variant: STButtonVariant
+    let hovering: Bool
+    let raised: Bool
+
+    private var tint: Color? {
+        switch variant {
+        case .primary: return STTheme.systemBlue
+        case .destructive: return STTheme.systemRed
+        case .secondary, .quiet: return nil
+        }
+    }
+
+    var body: some View {
+        if #available(macOS 26.0, *), STTheme.usesLiquidGlass {
+            switch variant {
+            case .primary, .destructive:
+                Color.clear.glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+            case .secondary:
+                Color.clear.glassEffect(.regular.interactive(), in: Capsule())
+            case .quiet:
+                Capsule().fill(hovering ? STTheme.barTrack : Color.clear)
+            }
+        } else {
+            switch variant {
+            case .primary, .destructive:
+                Capsule().fill(tint ?? STTheme.systemBlue)
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1))
+                    .shadow(color: raised ? (tint ?? STTheme.systemBlue).opacity(0.28) : .clear, radius: 5, y: 3)
+            case .secondary:
+                Capsule().fill(STTheme.barTrack)
+            case .quiet:
+                Capsule().fill(hovering ? STTheme.barTrack : Color.clear)
+            }
+        }
+    }
+}
+
+// MARK: - Tiles (Control Center style)
+
+/// The rounded translucent surface behind every tile.
+struct STTile: View {
+    var radius: CGFloat = 20
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(macOS 26.0, *), STTheme.usesLiquidGlass {
+            // System Liquid Glass: it refracts what is behind and draws its own edge highlight.
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(STTheme.tileFill)
+                .overlay(shape.strokeBorder(STTheme.glassBorder, lineWidth: 1))
+        }
+    }
+}
+
+/// A capsule track with a white thumb behind the selected option.
+struct STCapsulePicker<Value: Hashable>: View {
+    let options: [(Value, String)]
+    @Binding var selection: Value
+    var height: CGFloat = 24
+    var fontSize: CGFloat = 11
+    @Namespace private var thumb
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let selected = option.0 == selection
+                Button {
+                    selection = option.0
+                } label: {
+                    Text(option.1)
+                        .font(.system(size: fontSize, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? STTheme.primaryLabel : STTheme.secondaryLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 9)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: height)
+                        .matchedGeometryEffect(id: option.0, in: thumb)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        // One thumb that slides between the options.
+        .background {
+            Capsule().fill(STTheme.barFill)
+                .shadow(color: .black.opacity(0.14), radius: 1, y: 1)
+                .matchedGeometryEffect(id: selection, in: thumb, isSource: false)
+        }
+        .animation(STMotion.control, value: selection)
+        .padding(2)
+        .background(Capsule().fill(STTheme.barTrack))
+    }
+}
+
+/// A capsule that opens a menu; the label shows the current choice.
+struct STCapsuleMenu<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        Menu(content: content) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(STTheme.primaryLabel)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(STTheme.tertiaryLabel)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background(Capsule().fill(STTheme.barTrack))
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
+/// A 36-point round icon; filled with a colour when the tile's setting is "on".
+struct STTileIcon: View {
+    let systemName: String
+    var fill: Color?
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(fill == nil ? STTheme.primaryLabel : Color.white)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 36, height: 36)
+            .background(fill ?? STTheme.barTrack, in: Circle())
+            .animation(STMotion.control, value: systemName)
+            .animation(STMotion.control, value: fill)
+    }
+}
+
+struct STTilePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(STMotion.control, value: configuration.isPressed)
+    }
+}
+
+/// A thick capsule slider like the Control Center ones: the icon sits inside the thumb end and
+/// the current value is shown beside the bar. It moves continuously, with no steps.
+struct STBarSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let icon: String
+    /// Names the slider for the tooltip and for accessibility.
+    let title: String
+    let valueText: String
+
+    private let height: CGFloat = 30
+    /// Where inside the thumb the drag started, so the fill does not jump to the pointer.
+    @State private var grabOffset: CGFloat?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            GeometryReader { proxy in
+                let span = range.upperBound - range.lowerBound
+                let travel = max(proxy.size.width - height, 1)
+                let fraction = min(max((value - range.lowerBound) / span, 0), 1)
+                let fillWidth = height + travel * fraction
+                ZStack(alignment: .leading) {
+                    Capsule().fill(STTheme.barTrack)
+                    Capsule().fill(STTheme.barFill)
+                        .shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
+                        .frame(width: fillWidth)
+                    // Latin locale keeps symbols such as textformat.size from switching to CJK glyphs.
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .semibold))
+                        .environment(\.locale, Locale(identifier: "en"))
+                        .foregroundStyle(STTheme.secondaryLabel)
+                        .frame(width: height, height: height)
+                        .allowsHitTesting(false)
+                }
+                .scaleEffect(x: 1, y: grabOffset != nil && !STMotion.reduced ? 1.1 : 1)
+                .animation(STMotion.control, value: grabOffset != nil)
+                .contentShape(Capsule())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        // Pressing anywhere on the round thumb end keeps the pointer's offset inside it;
+                        // pressing elsewhere on the bar moves the thumb centre to the pointer.
+                        var jumps = false
+                        if grabOffset == nil {
+                            let distance = drag.startLocation.x - fillWidth
+                            jumps = !(distance >= -height && distance <= 0)
+                            grabOffset = jumps ? -height / 2 : distance
+                        }
+                        let end = drag.location.x - (grabOffset ?? 0)
+                        let newFraction = min(max((end - height) / travel, 0), 1)
+                        // A click elsewhere on the bar glides there; dragging follows the pointer exactly.
+                        withAnimation(jumps ? STMotion.control : nil) {
+                            value = range.lowerBound + Double(newFraction) * span
+                        }
+                    }
+                    .onEnded { _ in grabOffset = nil })
+            }
+            .frame(height: height)
+
+            Text(valueText)
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(STTheme.secondaryLabel)
+                .lineLimit(1)
+                .frame(width: 36, alignment: .trailing)
+        }
+        .help(title)
+        .accessibilityRepresentation {
+            Slider(value: $value, in: range) { Text(title) }
+                .accessibilityValue(valueText)
+        }
     }
 }
 

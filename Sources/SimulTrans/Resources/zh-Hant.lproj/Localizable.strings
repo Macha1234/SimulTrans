@@ -232,3 +232,4 @@
 /* Shared permissions page */
 "Permissions" = "權限";
 "Choose the permissions for your audio source. You can change access at any time in System Settings." = "依照使用的音訊來源設定權限。你隨時可以在系統設定中變更存取權限。";
+"Text size" = "文字大小";

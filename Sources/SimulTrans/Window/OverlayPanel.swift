@@ -22,7 +22,7 @@ final class OverlayPanel: NSPanel {
         isReleasedWhenClosed = false
         hasShadow = true
         hidesOnDeactivate = false
-        animationBehavior = .utilityWindow
+        animationBehavior = .none // AppDelegate fades the panel
         standardWindowButton(.closeButton)?.isHidden = false
         standardWindowButton(.miniaturizeButton)?.isHidden = false
         standardWindowButton(.zoomButton)?.isHidden = false

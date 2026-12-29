@@ -108,6 +108,7 @@ final class LocalSpeechRecognizer: @unchecked Sendable {
 
         let chunk = AudioChunk(buffer: buffer, duration: duration, isForcedOverlap: false)
         let level = audioLevel(for: buffer)
+        AudioLevelMeter.feed(level)
 
         if level >= speechLevelThreshold {
             if !isSpeechActive {
